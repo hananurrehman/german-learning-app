@@ -1,6 +1,9 @@
-import { View, Text, TouchableOpacity } from 'react-native';
+import { demoMode } from './lib/store';
+import { useEffect, useMemo, useRef } from 'react';
+import { MotionProvider, useReduced } from './screens/Motion';
+import { Animated, Easing, useWindowDimensions, Platform, I18nManager, View, Text, TouchableOpacity } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
-import { NavigationContainer, DarkTheme } from '@react-navigation/native';
+import { useIsFocused, NavigationContainer, DarkTheme } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import {
@@ -99,30 +102,131 @@ const TAB_ICON = {
   Practice: 'target',
 };
 
-// Active tab: 54×30 mustard pill around the icon, icon dark teal.
-function TabIcon({ route, focused }) {
+// Observe touches without taking the scroll view's responder or blocking taps.
+const tabNames = Object.keys(TAB_ICON);
+const axis = I18nManager.isRTL ? -1 : 1;
+
+function SwipeScreen({ children, navigation, page, width, swipeTarget }) {
+  const start = useRef(null);
+  const focused = useIsFocused();
+  const reduced = useReduced();
+  const opacity = useRef(new Animated.Value(1)).current;
+
+  // Fade only the incoming content, keeping it readable from the first frame.
+  useEffect(() => {
+    start.current = null;
+    if (!focused) {
+      opacity.setValue(1);
+      return;
+    }
+    const index = navigation.getState().index;
+    const swiped = swipeTarget.current === index;
+    swipeTarget.current = null;
+    page.setValue(index);
+    if (swiped || reduced) {
+      opacity.setValue(1);
+      return;
+    }
+    opacity.setValue(0.74);
+    const fade = Animated.timing(opacity, {
+      toValue: 1,
+      duration: 140,
+      easing: Easing.out(Easing.quad),
+      useNativeDriver: true,
+    });
+    fade.start();
+    return () => fade.stop();
+  }, [focused, reduced, opacity, navigation, page, swipeTarget, width]);
+
+  function begin({ nativeEvent: e }) {
+    const { routes, index } = navigation.getState();
+    if (e.touches.length !== 1) {
+      cancel();
+      return;
+    }
+    if (routes[index].state?.index > 0 ||
+        e.target?.closest?.('input, textarea, [contenteditable="true"]')) return;
+    page.setValue(index);
+    const touch = e.touches[0];
+    start.current = { x: touch.pageX, y: touch.pageY, index, time: Date.now() };
+  }
+
+  function move(touch) {
+    const origin = start.current;
+    if (!origin || !touch) return;
+    const dx = (origin.x - touch.pageX) * axis;
+    const dy = Math.abs(touch.pageY - origin.y);
+    if (!origin.horizontal) {
+      if (Math.max(Math.abs(dx), dy) < 10) return;
+      if (Math.abs(dx) < 2 * dy) {
+        start.current = null;
+        return;
+      }
+      origin.horizontal = true;
+    }
+    const { index } = origin;
+    const distance = Math.max(-1, Math.min(1, dx / width));
+    origin.offset = tabNames[index + Math.sign(distance)] ? distance : 0;
+    if (!reduced) page.setValue(index + origin.offset);
+  }
+
+  function settle(origin, destination) {
+    const complete = () => {
+      if (destination !== origin.index && navigation.isFocused()) {
+        swipeTarget.current = destination;
+        navigation.jumpTo(tabNames[destination]);
+      }
+    };
+    if (reduced) return complete();
+    Animated.timing(page, {
+      toValue: destination,
+      duration: 185,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    }).start(({ finished }) => { if (finished) complete(); });
+  }
+
+  function cancel() {
+    const origin = start.current;
+    start.current = null;
+    if (origin?.offset) settle(origin, origin.index);
+  }
+
+  function finish({ nativeEvent: e }) {
+    move(e.changedTouches[0]);
+    const origin = start.current;
+    start.current = null;
+    if (!origin?.offset || !navigation.isFocused()) return;
+    const pixels = Math.abs(origin.offset) * width;
+    const flick = pixels >= 45 && Date.now() - origin.time < 250;
+    const step = flick || pixels >= width * 0.23 ? Math.sign(origin.offset) : 0;
+    settle(origin, origin.index + step);
+  }
+
   return (
-    <View
-      style={{
-        width: 54,
-        height: 30,
-        borderRadius: 15,
-        alignItems: 'center',
-        justifyContent: 'center',
-        backgroundColor: focused ? colors.primary : 'transparent',
-      }}
+    <Animated.View
+      style={{ flex: 1, opacity, ...Platform.select({ web: { touchAction: 'pan-y pinch-zoom' } }) }}
+      // Offscreen tabs remain mounted for dragging. Keyboard Next must skip them.
+      inert={Platform.OS === 'web' ? !focused : undefined}
+      onTouchStart={begin}
+      onTouchMove={event => move(event.nativeEvent.touches[0])}
+      onTouchEnd={finish}
+      onTouchCancel={cancel}
     >
-      <Feather
-        name={TAB_ICON[route.name]}
-        size={19}
-        color={focused ? colors.onPrimary : colors.muted}
-      />
-    </View>
+      {children}
+    </Animated.View>
   );
 }
 
 // Must render inside SafeAreaProvider so useSafeAreaInsets reports real values.
 function Tabs() {
+  const { width } = useWindowDimensions();
+  const page = useRef(new Animated.Value(0)).current;
+  // Keep the animated nodes attached when a tap re-renders the navigator.
+  const positions = useMemo(() => tabNames.map((_, index) => ({
+    transform: [{ translateX: Animated.multiply(Animated.subtract(index, page), width * axis) }],
+  })), [page, width]);
+  const swipeTarget = useRef(null);
   const insets = useSafeAreaInsets();
   // Keep labels above the Android gesture pill / iOS home indicator; never let
   // them hug the screen edge on button-nav devices that report inset 0.
@@ -130,7 +234,16 @@ function Tabs() {
 
   return (
     <Tab.Navigator
+      detachInactiveScreens={false}
+      screenLayout={props => (
+        <SwipeScreen {...props} page={page} width={width} swipeTarget={swipeTarget} />
+      )}
       screenOptions={({ route }) => ({
+        animation: 'none',
+        // Keep adjacent pages ready to follow a drag, including their headers.
+        lazy: false,
+        sceneStyle: positions[tabNames.indexOf(route.name)],
+        tabBarLabelPosition: 'below-icon',
         ...headerOptions,
         tabBarStyle: {
           backgroundColor: 'rgba(18,46,56,0.92)',
@@ -153,7 +266,9 @@ function Tabs() {
             {route.name}
           </Text>
         ),
-        tabBarIcon: ({ focused }) => <TabIcon route={route} focused={focused} />,
+        tabBarIcon: ({ color }) => (
+          <Feather name={TAB_ICON[route.name]} size={19} color={color} />
+        ),
       })}
     >
       <Tab.Screen name="Translate" component={TranslateScreen} />
@@ -185,10 +300,11 @@ export default function App() {
 
   return (
     <SafeAreaProvider>
-      <NavigationContainer theme={navTheme}>
+      <MotionProvider><NavigationContainer theme={navTheme}>
         <StatusBar style="light" />
+        {demoMode && <Text style={{ backgroundColor: colors.primary, color: colors.bg, textAlign: 'center', padding: 7, fontFamily: fonts.headingSemi }}>Demo · Fixed examples only · No AI requests</Text>}
         <Tabs />
-      </NavigationContainer>
+      </NavigationContainer></MotionProvider>
     </SafeAreaProvider>
   );
 }

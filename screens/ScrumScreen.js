@@ -1,3 +1,4 @@
+import { Motion } from './Motion';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import {
   Keyboard,
@@ -256,7 +257,10 @@ export default function ScrumScreen() {
   const [yesterday, setYesterday] = useState([]);
   const [today, setToday] = useState([]);
   const [recents, setRecents] = useState({ stories: [], releases: [], tasks: [] });
-  const [pickerPeriod, setPickerPeriod] = useState(null);
+  // Keep the day and its labels stable throughout the modal exit animation.
+  const [pickerPeriod, setPickerPeriod] = useState('today');
+  const [pickerVisible, setPickerVisible] = useState(false);
+  const [expanded, setExpanded] = useState('Other work');
   const nextRowId = useRef(0);
   const [output, setOutput] = useState('');
   const [englishOutput, setEnglishOutput] = useState('');
@@ -312,7 +316,7 @@ export default function ScrumScreen() {
       values: { ...EMPTY_VALUES, ...(['topics-look', 'topics-test', 'bugfix'].includes(activity.key) ? { platform: '' } : {}) },
     };
     setRows((rows) => [...rows, row]);
-    setPickerPeriod(null);
+    setPickerVisible(false);
     setOutput('');
     setError('');
   }
@@ -326,6 +330,9 @@ export default function ScrumScreen() {
   function openPicker(period) {
     Keyboard.dismiss();
     setPickerPeriod(period);
+    // Reset before the slide begins so the sheet opens at its final height.
+    setExpanded('Other work');
+    setPickerVisible(true);
   }
 
   async function buildUpdate() {
@@ -450,7 +457,7 @@ export default function ScrumScreen() {
 
       {error ? (
         <View style={[styles.errorBox, { marginTop: 14 }]}>
-          <Text style={styles.errorText}>{error}</Text>
+          <Motion kind="shake" trigger={error}><Text style={styles.errorText}>{error}</Text></Motion>
         </View>
       ) : null}
 
@@ -492,9 +499,12 @@ export default function ScrumScreen() {
       ) : null}
     </ScrollView>
     <ActivityPicker
+      visible={pickerVisible}
+      expanded={expanded}
+      setExpanded={setExpanded}
       period={pickerPeriod}
       title={pickerPeriod === 'yesterday' ? previousTitle : 'Today'}
-      onClose={() => setPickerPeriod(null)}
+      onClose={() => setPickerVisible(false)}
       onSelect={addActivity}
     />
     </>
@@ -688,17 +698,15 @@ function ValueField({ label, value, onChange, suggestions, preserveCase = false 
   );
 }
 
-function ActivityPicker({ period, title, onClose, onSelect }) {
+function ActivityPicker({ visible, expanded, setExpanded, period, title, onClose, onSelect }) {
   const insets = useSafeAreaInsets();
-  const [expanded, setExpanded] = useState('Other work');
 
   return (
     <Modal
-      visible={period !== null}
+      visible={visible}
       transparent
       animationType="slide"
       onRequestClose={onClose}
-      onShow={() => setExpanded('Other work')}
     >
       <View style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.45)', paddingTop: insets.top + 20 }}>
         <Pressable

@@ -1,3 +1,4 @@
+import { useToast, Motion, Skeleton, ClearInput, useReduced } from './Motion';
 import { useState, useEffect, useRef } from 'react';
 import {
   ScrollView,
@@ -10,7 +11,7 @@ import {
 } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { checkSentence } from '../lib/ai';
-import { getWriteContext, saveWord, saveWriteContext } from '../lib/store';
+import { demoMode, getWriteContext, saveWord, saveWriteContext } from '../lib/store';
 import { AppButton, SaveChip } from './Button';
 import { styles, colors, fonts } from './theme';
 
@@ -26,17 +27,21 @@ function nounToVocabItem(form) {
 
 // Fade + 14px rise on mount, staggered by card position (80ms apart).
 function RiseIn({ index, children }) {
-  const v = useRef(new Animated.Value(0)).current;
+  const reduced = useReduced();
+  const v = useRef(new Animated.Value(reduced ? 1 : 0)).current;
 
   useEffect(() => {
-    Animated.timing(v, {
+    if (reduced) { v.setValue(1); return; }
+    const animation = Animated.timing(v, {
       toValue: 1,
       duration: 450,
       delay: index * 80,
       easing: Easing.bezier(0.2, 0.7, 0.3, 1),
       useNativeDriver: true,
-    }).start();
-  }, []);
+    });
+    animation.start();
+    return () => animation.stop();
+  }, [reduced, index, v]);
 
   return (
     <Animated.View
@@ -53,13 +58,15 @@ function RiseIn({ index, children }) {
 }
 
 export default function WriteScreen() {
-  const [text, setText] = useState('');
+  const notify = useToast();
+  const [text, setText] = useState(demoMode ? 'Ich fahre mit der Zug.' : '');
   const [context, setContext] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [result, setResult] = useState(null);
   const [saved, setSaved] = useState(false);
   const [savedNouns, setSavedNouns] = useState({}); // de -> true
+  const reduced = useReduced();
   const savedScale = useRef(new Animated.Value(1)).current;
   const contextEdited = useRef(false);
 
@@ -100,13 +107,16 @@ export default function WriteScreen() {
     const item = nounToVocabItem(form);
     if (!item.de) return;
     await saveWord({ ...item, meaning: '', type: 'word' });
+    notify({ text: 'Word saved' });
     setSavedNouns((s) => ({ ...s, [form]: true }));
   }
 
   async function onSavePhrase() {
     if (!result?.savePhrase) return;
     await saveWord({ de: result.savePhrase, article: '', meaning: '', type: 'pattern' });
+    notify({ text: 'Pattern saved' });
     setSaved(true);
+    if (reduced) return;
     savedScale.setValue(0.85);
     Animated.sequence([
       Animated.timing(savedScale, { toValue: 1.06, duration: 200, useNativeDriver: true }),
@@ -133,7 +143,7 @@ export default function WriteScreen() {
         Last context is remembered
       </Text>
       <Text style={styles.label}>Your German text</Text>
-      <TextInput
+      <ClearInput
         style={[styles.input, styles.multiline]}
         value={text}
         onChangeText={setText}
@@ -160,9 +170,10 @@ export default function WriteScreen() {
         />
       ) : null}
 
+      {loading && <Skeleton />}
       {error ? (
         <View style={[styles.errorBox, { marginTop: 20 }]}>
-          <Text style={styles.errorText}>{error}</Text>
+          <Motion kind="shake" trigger={error}><Text style={styles.errorText}>{error}</Text></Motion>
         </View>
       ) : null}
 

@@ -45,3 +45,27 @@ test('last Write context persists and can be cleared', async () => {
   await store.saveWriteContext('');
   assert.equal(await store.getWriteContext(), '');
 });
+
+test('demo URL runs all five actions without credentials or network and isolates saves', async () => {
+  const values = new Map();
+  const storage = { getItem: async key => values.get(key), setItem: async (k,v) => values.set(k,v) };
+  const makeStore = search => load('lib/store.js', {
+    '@react-native-async-storage/async-storage': { default: storage, __esModule: true }
+  }, { window: { location: { search } }, URLSearchParams });
+  const demo = makeStore('?demo=1');
+  const normal = makeStore('');
+  assert.ok(demo.demoMode);
+  assert.ok(!normal.demoMode);
+  const ai = load('lib/ai.js', { './store': demo }, { setTimeout: fn => fn() });
+  const result = await ai.translate('test', 'de-en');
+  assert.equal(result.translation, ai.sampleEnglish);
+  assert.equal((await ai.translate('test', 'en-de')).translation, ai.sampleGerman);
+  assert.equal((await ai.translateImage('image')).german, ai.sampleGerman);
+  assert.match((await ai.checkSentence('test')).corrected, /dem Zug/);
+  assert.equal((await ai.makeExercises([])).length, 5);
+  assert.equal((await ai.wordMeaning('Zug')).meaning, 'train');
+  await assert.rejects(ai.wordMeaning('unknown'), /demo mode/);
+  await demo.saveWord(result.words[0]);
+  assert.equal((await demo.getVocab()).length, 1);
+  assert.equal((await normal.getVocab()).length, 0);
+});

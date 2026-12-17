@@ -1,3 +1,4 @@
+import { Motion } from './Motion';
 import { useState, useEffect } from 'react';
 import {
   ScrollView,
@@ -13,6 +14,7 @@ import * as Sharing from 'expo-sharing';
 import * as DocumentPicker from 'expo-document-picker';
 import {
   AI_PROVIDERS,
+  demoMode,
   getKey,
   setKey,
   getProvider,
@@ -34,6 +36,7 @@ export default function SettingsScreen() {
   const [error, setError] = useState('');
 
   useEffect(() => {
+    if (demoMode) return;
     Promise.all([
       getProvider(),
       getKey(AI_PROVIDERS.CLAUDE),
@@ -115,6 +118,7 @@ export default function SettingsScreen() {
       contentContainerStyle={styles.content}
       keyboardShouldPersistTaps="handled"
     >
+      {!demoMode && <>
       <Text style={styles.label}>AI provider</Text>
       <View style={[styles.segmentWrap, { marginBottom: 18 }]}>
         {[
@@ -168,6 +172,7 @@ export default function SettingsScreen() {
         style={{ marginTop: 10 }}
       />
 
+      </>}
       <View style={{ height: 1, backgroundColor: colors.border, marginVertical: 26 }} />
 
       <Text style={styles.label}>Backup</Text>
@@ -188,7 +193,7 @@ export default function SettingsScreen() {
 
       {error ? (
         <View style={[styles.errorBox, { marginTop: 20 }]}>
-          <Text style={styles.errorText}>{error}</Text>
+          <Motion kind="shake" trigger={error}><Text style={styles.errorText}>{error}</Text></Motion>
         </View>
       ) : null}
 
