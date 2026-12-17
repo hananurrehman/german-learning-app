@@ -62,6 +62,7 @@ function screenHarness() {
     '@expo/vector-icons': { Feather: 'Feather' },
     '../lib/store': { getScrumRecents: async () => ({}), saveScrumRecents: async (v) => v },
     './Button': { AppButton: 'AppButton' },
+    './Motion': { Motion: 'Motion' },
     './theme': { colors: {}, fonts: {}, styles: {} },
   }, '\nexports.testApi = { ACTIVITIES, EMPTY_VALUES, sentenceFor, englishSentenceFor, joinToday, joinPeriod, isComplete, activityAvailable, ActivitySection, ActivityPicker, ActivityRow, ValueField };');
   return {
@@ -313,4 +314,44 @@ test('generated English stays separate from editable and shared German', async (
   assert.deepEqual(api.sharedMessages, [german.props.value]);
   german.props.onChangeText('Edited update'); tree = api.render();
   assert.equal(find(tree, node => node.type === 'Text' && node.props.children.includes('English translation')), undefined);
+});
+
+test('Scrum picker retains its day during dismissal after selection or cancel', () => {
+  const api = screenHarness();
+  let tree = api.render();
+  const section = period => find(tree, node => node.type === api.ActivitySection && node.props.period === period).props;
+  const picker = () => find(tree, node => node.type === api.ActivityPicker).props;
+  for (const select of [false, true]) {
+    section('yesterday').onAdd();
+    tree = api.render();
+    const title = picker().title;
+    if (select) picker().onSelect(api.ACTIVITIES.find(a => a.key === 'task'));
+    else picker().onClose();
+    tree = api.render();
+    assert.equal(picker().period, 'yesterday');
+    assert.equal(picker().title, title);
+    assert.equal(picker().visible, false);
+    assert.equal(section('yesterday').rows.length, Number(select));
+    assert.equal(section('today').rows.length, 0);
+  }
+  section('today').onAdd();
+  tree = api.render();
+  assert.equal(picker().visible, true);
+  assert.equal(picker().period, 'today');
+  assert.equal(picker().title, 'Today');
+});
+
+test('Today opens with Other work on its first frame after Yesterday used Testing', () => {
+  const api = screenHarness();
+  const picker = () => find(api.render(), n => n.type === api.ActivityPicker).props;
+  const open = period => find(api.render(), n =>
+    n.type === api.ActivitySection && n.props.period === period).props.onAdd();
+  open('yesterday');
+  picker().setExpanded('Testing');
+  picker().onSelect(api.ACTIVITIES.find(a => a.key === 'task'));
+  assert.equal(picker().expanded, 'Testing');
+  open('today');
+  assert.equal(picker().visible, true);
+  assert.equal(picker().expanded, 'Other work');
+  assert.equal(api.ActivityPicker(picker()).props.onShow, undefined);
 });

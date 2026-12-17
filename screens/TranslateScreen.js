@@ -1,8 +1,9 @@
+import { sampleGerman, sampleEnglish } from '../lib/ai';
+import { useToast, Motion, Skeleton, ClearInput } from './Motion';
 import { useState, useCallback } from 'react';
 import {
   ScrollView,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
   Alert,
@@ -10,7 +11,7 @@ import {
 import { useFocusEffect } from '@react-navigation/native';
 import * as ImagePicker from 'expo-image-picker';
 import { translate, translateImage } from '../lib/ai';
-import { getVocab, saveWord } from '../lib/store';
+import { demoMode, getVocab, saveWord } from '../lib/store';
 import { AppButton, SaveChip } from './Button';
 import { styles, colors, fonts } from './theme';
 
@@ -20,8 +21,9 @@ const DIRS = [
 ];
 
 export default function TranslateScreen() {
+  const notify = useToast();
   const [dir, setDir] = useState('de-en');
-  const [text, setText] = useState('');
+  const [text, setText] = useState(demoMode ? sampleGerman : '');
   const [flight, setFlight] = useState(null); // 'text' | 'camera' | 'gallery' | null
   const [error, setError] = useState('');
   const [result, setResult] = useState(null); // { german?, translation, words }
@@ -96,6 +98,7 @@ export default function TranslateScreen() {
 
   async function onSave(w) {
     await saveWord({ de: w.de, article: w.article, meaning: w.meaning });
+    notify({ text: 'Word saved' });
     setVocabWords((s) => new Set(s).add(w.de.toLowerCase()));
   }
 
@@ -111,7 +114,10 @@ export default function TranslateScreen() {
           return (
             <TouchableOpacity
               key={d.key}
-              onPress={() => setDir(d.key)}
+              onPress={() => {
+                  setDir(d.key);
+                  if (demoMode) setText(d.key === 'en-de' ? sampleEnglish : sampleGerman);
+                }}
               style={[styles.segment, active && styles.segmentActive]}
             >
               <Text style={active ? styles.segmentTextActive : styles.segmentText}>
@@ -122,7 +128,7 @@ export default function TranslateScreen() {
         })}
       </View>
 
-      <TextInput
+      <ClearInput
         style={[styles.input, styles.multiline]}
         value={text}
         onChangeText={setText}
@@ -161,14 +167,15 @@ export default function TranslateScreen() {
         />
       </View>
 
+      {loading && <Skeleton />}
       {error ? (
         <View style={[styles.errorBox, { marginTop: 20 }]}>
-          <Text style={styles.errorText}>{error}</Text>
+          <Motion kind="shake" trigger={error}><Text style={styles.errorText}>{error}</Text></Motion>
         </View>
       ) : null}
 
       {result ? (
-        <View style={{ marginTop: 20 }}>
+        <Motion style={{ marginTop: 20 }}>
           {result.german ? (
             <View style={[styles.card, { marginBottom: 12 }]}>
               <Text style={styles.sectionLabel}>Extracted German</Text>
@@ -212,7 +219,7 @@ export default function TranslateScreen() {
               })}
             </View>
           ) : null}
-        </View>
+        </Motion>
       ) : null}
     </ScrollView>
   );

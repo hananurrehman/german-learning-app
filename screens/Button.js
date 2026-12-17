@@ -1,3 +1,4 @@
+import { Motion, useReduced } from './Motion';
 import { useEffect, useRef } from 'react';
 import {
   Pressable,
@@ -12,11 +13,12 @@ import { styles, colors, fonts } from './theme';
 
 // "+ Save" mustard-outline chip → "Saved ✓" with a pop-in scale (~350ms).
 export function SaveChip({ saved, onPress }) {
+  const reduced = useReduced();
   const scale = useRef(new Animated.Value(1)).current;
   const wasSaved = useRef(saved);
 
   useEffect(() => {
-    if (saved && !wasSaved.current) {
+    if (!reduced && saved && !wasSaved.current) {
       scale.setValue(0.85);
       Animated.sequence([
         Animated.timing(scale, { toValue: 1.06, duration: 200, useNativeDriver: true }),
@@ -24,7 +26,7 @@ export function SaveChip({ saved, onPress }) {
       ]).start();
     }
     wasSaved.current = saved;
-  }, [saved]);
+  }, [saved, reduced]);
 
   return (
     <Animated.View style={{ transform: [{ scale }] }}>
@@ -51,7 +53,7 @@ export function SaveChip({ saved, onPress }) {
             color: saved ? colors.okText : colors.primary,
           }}
         >
-          {saved ? 'Saved ✓' : '+ Save'}
+          <Feather name={saved ? 'check' : 'plus'} size={13} /> {saved ? 'Saved' : 'Save'}
         </Text>
       </TouchableOpacity>
     </Animated.View>
@@ -108,6 +110,7 @@ export function AppButton({
   icon,
   style,
 }) {
+  const reduced = useReduced();
   const blocked = loading || disabled;
   const base = variant === 'outline' ? styles.btnOutline : styles.btn;
   const textStyle = variant === 'outline' ? styles.btnOutlineText : styles.btnText;
@@ -131,11 +134,11 @@ export function AppButton({
     >
       <View style={[styles.row, { gap: 8 }]}>
         {loading ? (
-          <LoadingDots color={dotColor} />
+          reduced ? null : <LoadingDots color={dotColor} />
         ) : icon ? (
           <Feather name={icon} size={17} color={dotColor} />
         ) : null}
-        <Text style={textStyle}>{title}</Text>
+        <Motion trigger={loading}><Text style={textStyle}>{loading ? 'Working…' : title}</Text></Motion>
       </View>
     </Pressable>
   );

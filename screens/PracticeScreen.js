@@ -1,8 +1,9 @@
+import { Motion, Skeleton, Burst } from './Motion';
 import { useState, useCallback } from 'react';
 import { ScrollView, View, Text, TextInput } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { Feather } from '@expo/vector-icons';
-import { getVocab } from '../lib/store';
+import { demoMode, getVocab } from '../lib/store';
 import { makeExercises } from '../lib/ai';
 import { AppButton } from './Button';
 import { styles, colors, fonts } from './theme';
@@ -63,7 +64,7 @@ export default function PracticeScreen() {
     }
   }
 
-  if (vocab.length === 0) {
+  if (!demoMode && vocab.length === 0) {
     return (
       <View style={[styles.screen, { padding: 24, justifyContent: 'center' }]}>
         <Text
@@ -95,9 +96,10 @@ export default function PracticeScreen() {
         loading={loading}
       />
 
+      {loading && <Skeleton />}
       {error ? (
         <View style={[styles.errorBox, { marginTop: 20 }]}>
-          <Text style={styles.errorText}>{error}</Text>
+          <Motion kind="shake" trigger={error}><Text style={styles.errorText}>{error}</Text></Motion>
         </View>
       ) : null}
 
@@ -145,7 +147,7 @@ export default function PracticeScreen() {
                 autoCapitalize="none"
               />
               {revealed ? (
-                <View
+                <Motion
                   style={{
                     marginTop: 12,
                     paddingTop: 12,
@@ -197,11 +199,12 @@ export default function PracticeScreen() {
                       {ex.note}
                     </Text>
                   ) : null}
-                </View>
+                </Motion>
               ) : null}
             </View>
           ))}
 
+          {revealed && <View style={{height:55,alignItems:"center"}}><Text style={styles.body}>Compare your answers above</Text><Burst /></View>}
           {!revealed ? (
             <AppButton
               title="Reveal answers"

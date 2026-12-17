@@ -1,3 +1,4 @@
+import { Motion } from './Motion';
 import { useState, useCallback } from 'react';
 import {
   View,
@@ -141,6 +142,7 @@ export default function VocabScreen() {
             { marginBottom: 12, minHeight: 46, paddingVertical: 0, gap: 8 },
           ]}
         >
+          <Motion kind="pop" trigger={visible.length}><Text style={{color:colors.primary}}>{visible.length}</Text></Motion>
           <Feather name="search" size={16} color={colors.faint} />
           <TextInput
             style={{
@@ -192,7 +194,7 @@ export default function VocabScreen() {
 
         {error ? (
           <View style={[styles.errorBox, { marginTop: 10 }]}>
-            <Text style={styles.errorText}>{error}</Text>
+            <Motion kind="shake" trigger={error}><Text style={styles.errorText}>{error}</Text></Motion>
           </View>
         ) : null}
       </View>
