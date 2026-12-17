@@ -30,6 +30,7 @@ import VocabScreen from './screens/VocabScreen';
 import SettingsScreen from './screens/SettingsScreen';
 import PracticeScreen from './screens/PracticeScreen';
 import { colors, fonts } from './screens/theme';
+import { FEATURE_FLAGS } from './config/features';
 
 const Tab = createBottomTabNavigator();
 const VocabStack = createNativeStackNavigator();
@@ -97,7 +98,7 @@ function VocabTab() {
 const TAB_ICON = {
   Translate: 'globe',
   Write: 'edit-3',
-  Scrum: 'clipboard',
+  ...(FEATURE_FLAGS.quickScrum ? { Scrum: 'clipboard' } : {}),
   Vocab: 'book-open',
   Practice: 'target',
 };
@@ -273,7 +274,9 @@ function Tabs() {
     >
       <Tab.Screen name="Translate" component={TranslateScreen} />
       <Tab.Screen name="Write" component={WriteScreen} />
-      <Tab.Screen name="Scrum" component={ScrumScreen} />
+      {FEATURE_FLAGS.quickScrum && (
+        <Tab.Screen name="Scrum" component={ScrumScreen} />
+      )}
       <Tab.Screen
         name="Vocab"
         component={VocabTab}
